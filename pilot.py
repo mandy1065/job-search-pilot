@@ -133,7 +133,8 @@ def cmd_search(args) -> None:
 
     seen.update(jobs.keys())
     seen_path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
-    save_json(HOME / "last_search.json", top)
+    if top:
+        save_json(HOME / "last_search.json", top)
     print(f"Found {len(jobs)} new jobs, shortlisted {len(top)}. Spent ${spent:.4f}.")
     for j in top:
         print(f"  [{j['_score']}] {j.get('title')} at {j.get('company')} - {j.get('url')}")
@@ -498,151 +499,9 @@ def cmd_message(args) -> None:
     print(f"Saved to {out}")
 
 
-DASHBOARD_CSS = """
-*{box-sizing:border-box}
-body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#f4f3ee;color:#1d2a24}
-.wrap{max-width:1100px;margin:0 auto;padding:28px 24px 60px}
-h1{font-size:1.6rem;margin:0 0 4px} .sub{color:#6b7470;margin:0 0 22px;font-size:.95rem}
-.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:30px}
-.step{background:#fff;border:1px solid #e3e1d8;border-radius:14px;padding:16px;text-align:center}
-.step .dot{width:34px;height:34px;border-radius:50%;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
-.step.done .dot{background:#1f7a4d} .step.now .dot{background:#c77a00} .step.todo .dot{background:#c9cdc8;color:#fff}
-.step.now{border-color:#1f7a4d;box-shadow:0 0 0 2px #d8efe2}
-.step b{display:block;font-size:1rem} .step small{color:#6b7470}
-.pill{display:inline-block;font-size:.75rem;padding:3px 9px;border-radius:999px;margin-top:6px}
-.pill.ok{background:#dff3e8;color:#1f7a4d} .pill.now{background:#fff1d6;color:#8a5a00} .pill.todo{background:#eeeeea;color:#6b7470}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:18px}
-.job{background:#fff;border:1px solid #e3e1d8;border-radius:16px;padding:20px}
-.job-top{display:flex;gap:16px;align-items:flex-start;justify-content:space-between}
-.job h2{font-size:1.1rem;margin:0 0 4px} .meta{color:#6b7470;font-size:.88rem}
-.ring{flex:none;width:62px;height:62px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;color:#1f7a4d;background:conic-gradient(#1f7a4d calc(var(--p)*1%),#e6ebe7 0)}
-.ring span{background:#fff;border-radius:50%;width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-size:.9rem}
-.chips{margin:12px 0 4px} .chip{display:inline-block;font-size:.78rem;padding:4px 9px;border-radius:999px;margin:3px}
-.chip.hit{background:#dff3e8;color:#1f7a4d} .chip.miss{background:#f0f0ec;color:#7a837e}
-.sec{margin-top:14px;border-top:1px solid #eeede6;padding-top:12px}
-.sec h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.7px;color:#6b7470;margin:0 0 8px}
-.person{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed #eeede6}
-.person:last-child{border-bottom:0} .person b{font-size:.95rem} .person small{color:#6b7470;display:block}
-.btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-button,.btn{font:inherit;font-size:.82rem;border:1px solid #cfd6d1;background:#fff;color:#1d2a24;border-radius:9px;padding:6px 10px;cursor:pointer;text-decoration:none}
-button:hover,.btn:hover{background:#f4f7f5} .btn.primary{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
-.resume{width:100%;min-height:150px;font:inherit;font-size:.84rem;border:1px solid #cfd6d1;border-radius:10px;padding:10px;background:#fbfbf8;margin-top:6px}
-.empty{color:#6b7470;font-size:.9rem;padding:8px 0}
-.foot{margin-top:28px;color:#6b7470;font-size:.85rem}
-@media(max-width:760px){.steps{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}}
-"""
-
-DASHBOARD_JS = """
-document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-copy]');
-  if (!b) return;
-  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; }
-  catch (err) { b.textContent = 'Select text'; }
-  setTimeout(() => b.textContent = b.dataset.label || 'Copy', 1400);
-});
-"""
-
-
-def build_dashboard() -> Path:
-    """One page: step bar, then each job scored against your skills, with referrals, messages,
-    LinkedIn links and a tailored resume you can copy."""
-    cfg = load_config()
-    me = cfg.get("me", {})
-    skills = cfg.get("skills", [])
-    jobs = load_json_list(HOME / "last_search.json")
-
-    contacts: dict[str, list] = {}
-    for folder in ("referrers", "recruiters"):
-        for f in (HOME / folder).glob("*.json"):
-            contacts.setdefault(f.stem, []).extend(load_json_list(f))
-
-    def esc(v) -> str:
-        return html.escape(str(v or ""), quote=True)
-
-    jobs_sorted = sorted(jobs, key=lambda j: j.get("_score", 0), reverse=True)
-    cards = []
-    for job in jobs_sorted:
-        company = job.get("company") or ""
-        title = job.get("title") or ""
-        matches = set(job.get("_matches", []))
-        pct = round(100 * len(matches) / max(len(skills), 1))
-        ordered = sorted(skills, key=lambda s: (s not in matches, skills.index(s)))
-        chips = "".join(
-            f'<span class="chip {"hit" if s in matches else "miss"}">{esc(s)}</span>' for s in ordered
-        )
-
-        people_html = []
-        for person in contacts.get(safe_name(company), []):
-            name = person.get("name") or "Contact"
-            first = name.split()[0]
-            via = (person.get("_via") or "").split(": ", 1)[-1]
-            note = build_messages(me, company, title, first, via)["referral_note"]
-            people_html.append(
-                f'<div class="person"><div><b>{esc(name)}</b>'
-                f'<small>{esc(person.get("title"))}{" · via " + esc(via) if via else ""}</small></div>'
-                f'<div class="btns">'
-                f'<button data-copy="{esc(note)}" data-label="Copy message">Copy message</button>'
-                f'<a class="btn" target="_blank" href="{esc(linkedin_search_url(name, company))}">LinkedIn</a>'
-                f'</div></div>'
-            )
-        referrals = "".join(people_html) or '<p class="empty">No contacts yet. Run referrers or recruiters for this company.</p>'
-
-        resume = (
-            f"{me.get('name', '')}\n{me.get('title', '')} | {me.get('years', '')} years in quality engineering\n\n"
-            f"Skills for {title}: {', '.join(ordered[:12])}\n\n"
-            + "\n".join(f"- {h.rstrip('.')}." for h in me.get("highlights", []))
-        )
-        url = job.get("url") or "#"
-        cards.append(
-            f'<article class="job">'
-            f'<div class="job-top"><div><h2>{esc(title)}</h2>'
-            f'<div class="meta">{esc(company)} · {esc(job.get("location"))} · {esc(job.get("posted"))}</div></div>'
-            f'<div class="ring" style="--p:{pct}"><span>{pct}%</span></div></div>'
-            f'<div class="chips">{chips}</div>'
-            f'<div class="sec"><h3>Referrals and recruiters</h3>{referrals}</div>'
-            f'<div class="sec"><h3>ATS resume for this job</h3>'
-            f'<textarea class="resume" readonly>{esc(resume)}</textarea>'
-            f'<div class="btns" style="margin-top:8px">'
-            f'<button data-copy="{esc(resume)}" data-label="Copy resume">Copy resume</button>'
-            f'<a class="btn primary" target="_blank" href="{esc(url)}">Open job</a></div></div>'
-            f'</article>'
-        )
-
-    has_jobs = bool(jobs)
-    has_contacts = bool(contacts)
-    steps = [
-        ("done", "Profile", f"{len(skills)} skills"),
-        ("done" if has_jobs else "todo", "Find and shortlist", f"{len(jobs)} jobs" if has_jobs else "Run search"),
-        ("now" if has_jobs else "todo", "Referrals", "Find people" if not has_contacts else "Ready to message"),
-        ("todo", "Message and apply", "You send them"),
-    ]
-    step_html = "".join(
-        f'<div class="step {state}"><div class="dot">{"✓" if state == "done" else str(i + 1)}</div>'
-        f'<b>{esc(name)}</b><small>{esc(note)}</small><br>'
-        f'<span class="pill {"ok" if state == "done" else ("now" if state == "now" else "todo")}">'
-        f'{"Done" if state == "done" else ("You are here" if state == "now" else "Next")}</span></div>'
-        for i, (state, name, note) in enumerate(steps)
-    )
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    page = (
-        '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Job Search Pilot</title>'
-        f'<style>{DASHBOARD_CSS}</style></head><body><div class="wrap">'
-        '<h1>Your job search</h1>'
-        f'<p class="sub">Jobs ranked by how well they match your resume. Updated {stamp}. Nothing is sent for you.</p>'
-        f'<div class="steps">{step_html}</div>'
-        f'<div class="grid">{"".join(cards) or "<p class=empty>No jobs yet. Run the search first.</p>"}</div>'
-        '<p class="foot">Copy a message, check it, and send it yourself. Each job has its own resume to copy.</p>'
-        f'</div><script>{DASHBOARD_JS}</script></body></html>'
-    )
-    out = HOME / "dashboard.html"
-    out.write_text(page, encoding="utf-8")
-    return out
-
-
 def cmd_dashboard(_args) -> None:
-    out = build_dashboard()
+    import dashboard
+    out = dashboard.build_dashboard()
     print(f"Dashboard written: {out}")
     if os.name == "nt":
         os.startfile(out)  # type: ignore[attr-defined]
