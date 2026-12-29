@@ -1,30 +1,25 @@
 # Job Search Pilot
 
-Finds recent jobs that match your skills, ranks them, and shows them on a simple job board. It also finds people who can refer you at a company, and the recruiters there. It never applies, sends or posts anything for you.
+Finds recent jobs that match your skills, ranks them on a job board, and finds people who can refer you at a company, plus the recruiters there. It never applies, sends or posts anything for you.
 
-## How it works
+![Flow from setup to your next step](docs/flow.svg)
 
-```mermaid
-flowchart LR
-    A[Your settings<br/>roles, places, skills] --> B[Find new jobs]
-    B --> C[Rank by your skills]
-    C --> D[Job board]
-    D --> E[Pick a company]
-    E --> F[Referrers from<br/>your school and past jobs]
-    E --> G[Recruiters and<br/>hiring managers]
-    F --> H[Referral note and email<br/>you review and send]
-    G --> H
-```
+## Start to finish (Windows)
 
-## Start in 5 steps (Windows)
+Do these in order. Each step says who does it.
 
-1. **Download** this repo: click the green **Code** button, then **Download ZIP**. Unzip it.
-2. **Set up:** double-click `setup.bat`.
-3. **Add your key:** paste your Monid key when asked. It stays hidden on your computer.
-4. **Add your details:** open `pilot-home\config.json` in Notepad. Add your roles, places, skills and past companies, then save.
-5. **Run:** double-click `run.bat`. It searches for jobs and opens your job board.
+| # | Who | What to do | Done when |
+|---|---|---|---|
+| 1 | You | Click the green **Code** button, then **Download ZIP**, and unzip it | You see the folder with `setup.bat` |
+| 2 | You | Double-click **setup.bat** | It says "Done" |
+| 3 | You | Paste your Monid key when asked (get one at [app.monid.ai/access/api-keys](https://app.monid.ai/access/api-keys)) | It says "Monid key saved" |
+| 4 | You | Open `pilot-home\config.json` in Notepad. Set your roles, places, skills and past companies, then save | The file is saved |
+| 5 | Tool | Double-click **run.bat** | It searches and opens the job board |
+| 6 | You | Read the job board, then pick a company | You have a company name |
+| 7 | Tool | Find referrers and recruiters for that company | Results saved in `pilot-home` |
+| 8 | You | Review the drafted referral note and email, edit if needed, and send them yourself | Message sent by you |
 
-Get a Monid key at [app.monid.ai/access/api-keys](https://app.monid.ai/access/api-keys). New accounts can sign up at [monid.ai](https://monid.ai).
+Need a Monid account first? Sign up at [monid.ai](https://monid.ai). New accounts get $1 of free credit.
 
 ## What you get
 
@@ -33,7 +28,7 @@ Get a Monid key at [app.monid.ai/access/api-keys](https://app.monid.ai/access/ap
 | Job board | New jobs that fit you, ranked by how many of your skills they mention |
 | Referrers | People at a company who went to your school or worked at your past companies |
 | Recruiters | Talent acquisition staff and hiring managers at a company |
-| Messages | A short referral note and email built from your details, for you to review and send |
+| Messages | A short referral note and email built from your details, for you to review |
 
 ## Limits and privacy
 
