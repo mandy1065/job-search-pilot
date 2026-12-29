@@ -172,8 +172,8 @@ def referrals_panel(jobs: list[dict], contacts: dict[str, list[dict]], me: dict)
   </div>
 </div>""")
         body = "".join(rows) or (
-            '<p class="muted">No contacts saved for this company yet. Run referrers or recruiters for '
-            f'{esc(company)}.</p>')
+            '<p class="muted">No contacts saved for this company yet. Run: '
+            f'<code>python pilot.py enrich --company "{esc(company)}"</code></p>')
         blocks.append(f"""
 <div class="card">
   <h2>{esc(title)}</h2>

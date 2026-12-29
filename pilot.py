@@ -507,6 +507,87 @@ def cmd_dashboard(_args) -> None:
         os.startfile(out)  # type: ignore[attr-defined]
 
 
+def enrich_company(company: str, me: dict, budget_left: float, limit_people: int = 3) -> tuple[int, float]:
+    """Find referrers (school or past companies, one search) and recruiters for one company.
+    Saves to referrers/ and recruiters/. Returns (people saved, dollars spent)."""
+    slug = safe_name(company)
+    spent = 0.0
+    saved = 0
+
+    affiliations = [n for n in [me.get("school")] + me.get("past_companies", []) if n]
+    if affiliations:
+        worst = limit_people * PEOPLE_PRICE_PER_RESULT
+        if spent + worst <= budget_left:
+            q = (f"people who work at {company} and studied at or previously worked at "
+                 + " or ".join(affiliations[:3]))
+            res = monid_run("jobspipe", "/enrich/people", {"q": q, "limit": limit_people})
+            spent += res["cost"]
+            people = [p for p in res["output"].get("people", []) if same_company(p.get("company", ""), company)]
+            if people:
+                save_json(HOME / "referrers" / f"{slug}.json",
+                          [{**p, "_via": "school or past company"} for p in people])
+                saved += len(people)
+
+    worst = limit_people * PEOPLE_PRICE_PER_RESULT
+    if spent + worst <= budget_left:
+        res = monid_run("jobspipe", "/enrich/people", {
+            "q": f"talent acquisition recruiter or hiring manager at {company}",
+            "title": ["Talent Acquisition", "Technical Recruiter", "Recruiter", "Talent Acquisition Manager"],
+            "limit": limit_people,
+        })
+        spent += res["cost"]
+        people = [p for p in res["output"].get("people", []) if same_company(p.get("company", ""), company)][:2]
+        if people:
+            save_json(HOME / "recruiters" / f"{slug}.json", people)
+            saved += len(people)
+    return saved, spent
+
+
+def cmd_enrich(args) -> None:
+    """For your top jobs, look up referrers and recruiters at each company. Stops at --budget."""
+    cfg = load_config()
+    me = cfg.get("me", {})
+    jobs = load_json_list(HOME / "last_search.json")
+    if not jobs:
+        sys.exit("No saved jobs. Run search or add-job first.")
+    if monid_balance() < 0.05:
+        sys.exit("Balance too low. Top up at https://app.monid.ai, then run again.")
+
+    seen_companies: list[str] = []
+    for job in sorted(jobs, key=lambda j: j.get("_score", 0), reverse=True):
+        company = job.get("company") or ""
+        if company and company not in seen_companies:
+            seen_companies.append(company)
+    seen_companies = args.company or seen_companies[: args.top]
+
+    total = 0.0
+    for company in seen_companies:
+        left = args.budget - total
+        if left < 0.1:
+            print(f"Stopped: budget ${args.budget:.2f} reached.")
+            break
+        saved, spent = enrich_company(company, me, left)
+        total += spent
+        print(f"  {company}: {saved} contacts saved, ${spent:.4f}")
+    print(f"Done. Spent ${total:.4f}. Now run: python pilot.py dashboard")
+
+
+def cmd_add_job(args) -> None:
+    """Add one job by hand, e.g. a posting link you found, so it can be enriched and shown."""
+    jobs = load_json_list(HOME / "last_search.json")
+    job = {
+        "job_id": args.url, "title": args.title, "company": args.company,
+        "location": args.location, "posted": "added by you", "url": args.url,
+        "description": args.description, "_score": 0, "_matches": [],
+    }
+    cfg = load_config()
+    n, hits = score_job(job, cfg)
+    job["_score"], job["_matches"] = n, hits
+    jobs = [j for j in jobs if j.get("job_id") != args.url] + [job]
+    save_json(HOME / "last_search.json", jobs)
+    print(f"Added: {args.title} at {args.company} ({n} skill matches). Now run: python pilot.py enrich")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pilot.py", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -517,6 +598,18 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("company")
     pp.add_argument("--limit", type=int, default=3)
     pp.set_defaults(fn=cmd_people)
+    pen = sub.add_parser("enrich", help="for your top jobs, find referrers and recruiters at each company")
+    pen.add_argument("--top", type=int, default=3, help="how many companies to look up")
+    pen.add_argument("--budget", type=float, default=0.5, help="stop once this many dollars are spent")
+    pen.add_argument("--company", action="append", help="enrich only this company (repeat for more)")
+    pen.set_defaults(fn=cmd_enrich)
+    pad = sub.add_parser("add-job", help="add one job by hand (e.g. a link you found)")
+    pad.add_argument("url")
+    pad.add_argument("--title", required=True)
+    pad.add_argument("--company", required=True)
+    pad.add_argument("--location", default="")
+    pad.add_argument("--description", default="", help="paste the job text, to match your skills")
+    pad.set_defaults(fn=cmd_add_job)
     sub.add_parser("dashboard", help="build your job dashboard: scored jobs, referrals, messages and resumes").set_defaults(fn=cmd_dashboard)
     ppk = sub.add_parser("packet", help="HTML page for one job: resume summary, messages, LinkedIn search links")
     ppk.add_argument("company")
