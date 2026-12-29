@@ -6,15 +6,13 @@ It gets job and contact data through [Monid](https://monid.ai). You pay Monid pe
 
 ## Easy start (Windows)
 
-1. Download this repo (green **Code** button, then **Download ZIP**) and unzip it.
-2. Open the folder, right-click the empty space, choose **Open in Terminal**, and run:
+1. Download this repo: click the green **Code** button, then **Download ZIP**. Unzip it.
+2. Double-click **setup.bat**.
+3. Paste your Monid key when asked. It stays hidden and stays on your computer.
+4. Open `pilot-home\config.json` in Notepad. Change your roles, places and skills, then save.
+5. Open a terminal in the folder and run `python pilot.py search`, then `python pilot.py board`.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File setup.ps1
-```
-
-3. Paste your Monid key when asked. The key stays hidden and stays on your computer.
-4. Edit the settings file it names, then run `python pilot.py search` and `python pilot.py board`.
+Get a Monid key at https://app.monid.ai/access/api-keys. New accounts can sign up at https://monid.ai.
 
 ## Commands
 
