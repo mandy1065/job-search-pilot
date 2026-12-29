@@ -243,6 +243,8 @@ def cmd_recruiters(args) -> None:
     save_json(out, contacts)
     print(json.dumps(contacts, indent=2, ensure_ascii=False))
     print(f"Found {len(contacts)} at {args.company}. Spent ${spent:.4f}. Saved to {out}")
+    if contacts:
+        cmd_report(type("A", (), {"company": args.company})())
 
 
 def cmd_report(args) -> None:
@@ -303,6 +305,86 @@ h2{{color:#1f4e9c;margin-top:28px}}
         os.startfile(out)  # type: ignore[attr-defined]
 
 
+def linkedin_search_url(name: str, company: str) -> str:
+    """A LinkedIn people search for this person at this company. Not a guessed profile."""
+    from urllib.parse import quote
+    return f"https://www.linkedin.com/search/results/people/?keywords={quote(f'{name} {company}')}"
+
+
+def tailored_resume(me: dict, skills: list[str], job_text: str) -> list[str]:
+    """Skills the job mentions come first. Only facts from your config are used."""
+    text = job_text.lower()
+    ordered = sorted(skills, key=lambda s: (s.lower() not in text, skills.index(s)))
+    return ordered
+
+
+def cmd_packet(args) -> None:
+    """One HTML page for a job: tailored resume summary, a message per contact, LinkedIn search links."""
+    cfg = load_config()
+    me = cfg.get("me", {})
+    if not me.get("name"):
+        sys.exit("Add your details under \"me\" in config.json first.")
+    slug = safe_name(args.company)
+    contacts = load_json_list(HOME / "referrers" / f"{slug}.json") + \
+        load_json_list(HOME / "recruiters" / f"{slug}.json")
+    job_text = " ".join([args.title, args.description or ""])
+    skills = tailored_resume(me, cfg.get("skills", []), job_text)
+
+    def esc(v) -> str:
+        return html.escape(str(v or ""))
+
+    skill_tags = "".join(f'<span class="tag">{esc(s)}</span>' for s in skills)
+    highlights = "".join(f"<li>{esc(h)}</li>" for h in me.get("highlights", []))
+    message_blocks = []
+    for person in contacts:
+        name = person.get("name") or "there"
+        first = name.split()[0]
+        via = person.get("_via")
+        note = build_messages(me, args.company, args.title, first, via.split(": ", 1)[-1] if via else "")
+        link = linkedin_search_url(name, args.company)
+        message_blocks.append(
+            f'<div class="card"><h3>{esc(name)}</h3><p>{esc(person.get("title"))}</p>'
+            f'<p><a href="{esc(link)}" target="_blank">Find {esc(name)} on LinkedIn</a></p>'
+            f'<p class="label">Referral note</p><pre>{esc(note["referral_note"])}</pre>'
+            f'<p class="label">Email</p><pre>{esc(note["email"])}</pre></div>'
+        )
+    people_html = "".join(message_blocks) or '<p class="muted">No contacts saved yet. Run referrers or recruiters first.</p>'
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<title>{esc(args.title)} at {esc(args.company)}</title>
+<style>
+body{{font-family:Segoe UI,system-ui,sans-serif;background:#f7f8fa;margin:0;color:#1d2430}}
+header{{background:#1f4e9c;color:#fff;padding:24px 32px}} header h1{{margin:0;font-size:1.5rem}}
+header p{{margin:6px 0 0;opacity:.9;font-size:.9rem}}
+main{{padding:24px 32px;max-width:960px;margin:0 auto}}
+h2{{color:#1f4e9c;margin-top:28px}}
+.card{{background:#fff;border-radius:10px;padding:16px 18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}}
+.card h3{{margin:0 0 4px}} .card p{{margin:4px 0;font-size:.92rem}}
+pre{{white-space:pre-wrap;background:#f3f5f8;border-radius:6px;padding:10px;font-size:.88rem;font-family:inherit}}
+.label{{color:#1f4e9c;font-weight:700;font-size:.8rem;text-transform:uppercase;margin-top:10px!important}}
+.tag{{display:inline-block;background:#eaf1fb;color:#1f4e9c;border-radius:999px;padding:3px 10px;margin:3px;font-size:.85rem}}
+.muted{{color:#7a8390}} a{{color:#1f4e9c}}
+.note{{background:#fff4e0;border-left:4px solid #d98200;padding:12px 16px;border-radius:6px;font-size:.9rem}}
+</style></head><body>
+<header><h1>{esc(args.title)} at {esc(args.company)}</h1><p>Updated {stamp}. Nothing has been sent for you.</p></header>
+<main>
+<h2>Your resume for this job</h2>
+<div class="card"><h3>{esc(me.get("name"))}</h3><p>{esc(me.get("title"))} &middot; {esc(me.get("years"))} years</p>
+<p class="label">Skills for this job (matches first)</p><div>{skill_tags}</div>
+<p class="label">Highlights</p><ul>{highlights}</ul>
+<p class="muted">Built only from your config. For the full resume, use your own file.</p></div>
+<h2>Contacts and messages</h2>
+{people_html}
+<p class="note">Open each LinkedIn search, find the right person, then send your own note. Check every email before you send.</p>
+</main></body></html>"""
+    out = HOME / "packets" / f"{slug}-{safe_name(args.title)}.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    print(f"Packet written: {out}")
+    if os.name == "nt":
+        os.startfile(out)  # type: ignore[attr-defined]
+
+
 def load_json_list(path: Path) -> list:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 
@@ -350,6 +432,8 @@ def cmd_referrers(args) -> None:
     save_json(out, results)
     print(json.dumps(results, indent=2, ensure_ascii=False))
     print(f"Found {len(results)} people. Spent ${spent:.4f}. Saved to {out}")
+    if results:
+        cmd_report(type("A", (), {"company": args.company})())
 
 
 PEOPLE_PRICE_PER_RESULT = 0.0882  # USD, jobspipe /enrich/people
@@ -424,6 +508,11 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("company")
     pp.add_argument("--limit", type=int, default=3)
     pp.set_defaults(fn=cmd_people)
+    ppk = sub.add_parser("packet", help="HTML page for one job: resume summary, messages, LinkedIn search links")
+    ppk.add_argument("company")
+    ppk.add_argument("title", help="the job title as posted")
+    ppk.add_argument("--description", default="", help="paste the job text, to match your skills")
+    ppk.set_defaults(fn=cmd_packet)
     prp = sub.add_parser("report", help="build an HTML page of referrers and recruiters for a company")
     prp.add_argument("company")
     prp.set_defaults(fn=cmd_report)
@@ -457,3 +546,4 @@ def main(argv=None) -> None:
 
 if __name__ == "__main__":
     main()
+

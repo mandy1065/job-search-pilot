@@ -29,6 +29,7 @@ Need a Monid account first? Sign up at [monid.ai](https://monid.ai). New account
 | Referrers | People at a company who went to your school or worked at your past companies |
 | Recruiters | Talent acquisition staff and hiring managers at a company |
 | Messages | A short referral note and email built from your details, for you to review |
+| Job packet | One HTML page per job: your resume summary for that job, a message for each contact, and a LinkedIn search link for each person |
 
 ## Limits and privacy
 
