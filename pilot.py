@@ -23,11 +23,22 @@ MAX_SPEND_PER_RUN = 0.50  # USD, stop searching once this is reached
 
 # ---------- Monid helpers ----------
 
-def monid_run(provider: str, endpoint: str, body: dict) -> dict:
-    """Run one Monid endpoint and return its output dict. Raises on failure."""
+def monid_run(provider: str, endpoint: str, body: dict | None = None, query: dict | None = None) -> dict:
+    """Run one Monid endpoint and return its output dict. Raises on failure.
+    Some endpoints take a JSON body (-i), others take query parameters (--query-file)."""
     env = dict(os.environ, NO_COLOR="1", PYTHONUTF8="1")
+    args = [MONID, "run", "-p", provider, "-e", endpoint, "-j"]
+    temp_file = None
+    if body is not None:
+        args += ["-i", json.dumps(body)]
+    if query is not None:
+        import uuid
+        temp_file = HOME / f"_query-{uuid.uuid4().hex}.json"
+        temp_file.parent.mkdir(parents=True, exist_ok=True)
+        temp_file.write_text(json.dumps(query), encoding="ascii")
+        args += ["--query-file", str(temp_file)]
     proc = subprocess.run(
-        [MONID, "run", "-p", provider, "-e", endpoint, "-j", "-i", json.dumps(body)],
+        args,
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=300, env=env,
     )
@@ -120,6 +131,18 @@ def cmd_search(args) -> None:
                 key = str(row.get("job_id") or row.get("url"))
                 if key and key not in seen:
                     jobs.setdefault(key, row)
+
+    import boards
+    board_jobs, board_spent = boards.greenhouse_rows(cfg, seen, MAX_SPEND_PER_RUN - spent)
+    spent += board_spent
+    for key, job in board_jobs.items():
+        jobs.setdefault(key, job)
+    print(f"Company boards: {len(board_jobs)} new Canada QA roles, ${board_spent:.4f}")
+
+    max_new = getattr(args, "max", None) or 15
+    if len(jobs) > max_new:
+        print(f"Keeping the first {max_new} of {len(jobs)} new jobs (use --max to change).")
+        jobs = dict(list(jobs.items())[:max_new])
 
     ranked = []
     for key, job in jobs.items():
@@ -592,7 +615,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pilot.py", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init", help="create your config file").set_defaults(fn=cmd_init)
-    sub.add_parser("search", help="find and rank new jobs").set_defaults(fn=cmd_search)
+    psr = sub.add_parser("search", help="find and rank new jobs")
+    psr.add_argument("--max", type=int, default=15, help="most new jobs to keep per run (default 15)")
+    psr.set_defaults(fn=cmd_search)
     sub.add_parser("board", help="write and open the job board page").set_defaults(fn=cmd_board)
     pp = sub.add_parser("people", help="find recruiters or hiring managers at a company")
     pp.add_argument("company")
