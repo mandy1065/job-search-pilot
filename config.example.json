@@ -1,9 +1,48 @@
 {
-  "roles": ["QA Lead", "AI QA Engineer", "Senior Quality Assurance"],
-  "locations": ["Toronto, Ontario", "Hamilton, Ontario", "Canada"],
+  "roles": [
+    "QA Lead",
+    "AI QA Engineer",
+    "Senior Quality Assurance"
+  ],
+  "locations": [
+    "Toronto, Ontario",
+    "Hamilton, Ontario",
+    "Canada"
+  ],
   "posted": "week",
   "per_search_limit": 15,
   "shortlist_size": 10,
-  "skills": ["Python", "SQL", "Playwright", "REST API", "Azure", "Databricks", "GitHub Actions", "Azure DevOps", "ETL", "RAG", "DeepEval", "JIRA"],
-  "exclude_words": ["intern", "internship", "staffing", "recruiting agency"]
+  "skills": [
+    "Python",
+    "SQL",
+    "Playwright",
+    "REST API",
+    "Azure",
+    "Databricks",
+    "GitHub Actions",
+    "Azure DevOps",
+    "ETL",
+    "RAG",
+    "DeepEval",
+    "JIRA"
+  ],
+  "exclude_words": [
+    "intern",
+    "internship",
+    "staffing",
+    "recruiting agency"
+  ],
+  "me": {
+    "name": "Your Name",
+    "title": "QA Lead",
+    "years": 14,
+    "school": "Your university",
+    "past_companies": [
+      "Your past employer"
+    ],
+    "highlights": [
+      "Cut regression effort 80% with CI/CD quality gates",
+      "Built AI evaluation checks for RAG pipelines"
+    ]
+  }
 }

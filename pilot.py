@@ -204,6 +204,113 @@ a{{color:#56c2ff;text-decoration:none}} a:hover{{text-decoration:underline}}
         os.startfile(out)  # type: ignore[attr-defined]
 
 
+def cmd_referrers(args) -> None:
+    """Find people at a company who share your school or a past employer."""
+    cfg = load_config()
+    me = cfg.get("me", {})
+    affiliations = [("school", me.get("school"))] + [("past company", c) for c in me.get("past_companies", [])]
+    affiliations = [(kind, name) for kind, name in affiliations if name]
+    if not affiliations:
+        sys.exit("Add your school and past companies under \"me\" in config.json first.")
+
+    balance = monid_balance()
+    if balance < 0.05:
+        sys.exit("Balance too low. Top up at https://app.monid.ai, then run again.")
+
+    found: dict[str, dict] = {}
+    spent = 0.0
+    for kind, name in affiliations:
+        worst_case = args.limit * PEOPLE_PRICE_PER_RESULT
+        if spent + worst_case > MAX_SPEND_PER_RUN:
+            print(f"Stopped before the next search: it could cost up to ${worst_case:.2f} more "
+                  f"and would pass the ${MAX_SPEND_PER_RUN:.2f} per-run limit. Spent ${spent:.4f}.")
+            break
+        if kind == "school":
+            q = f"people who work at {args.company} and studied at {name}"
+        else:
+            q = f"people who work at {args.company} and previously worked at {name}"
+        try:
+            res = monid_run("jobspipe", "/enrich/people", {"q": q, "limit": args.limit})
+        except RuntimeError as err:
+            print(f"  skipped {kind} {name}: {err}")
+            continue
+        spent += res["cost"]
+        for person in res["output"].get("people", []):
+            if not same_company(person.get("company", ""), args.company):
+                continue
+            key = (person.get("name") or "").lower()
+            if key and key not in found:
+                found[key] = {**person, "_via": f"{kind}: {name}"}
+
+    results = list(found.values())
+    out = HOME / "referrers" / f"{safe_name(args.company)}.json"
+    save_json(out, results)
+    print(json.dumps(results, indent=2, ensure_ascii=False))
+    print(f"Found {len(results)} people. Spent ${spent:.4f}. Saved to {out}")
+
+
+PEOPLE_PRICE_PER_RESULT = 0.0882  # USD, jobspipe /enrich/people
+
+
+def norm_company(name: str) -> str:
+    """Lowercase, drop punctuation and legal suffixes, so 'Range, Inc.' matches 'Range'."""
+    text = re.sub(r"[^a-z0-9 ]+", " ", (name or "").lower())
+    words = [w for w in text.split() if w not in {"inc", "llc", "ltd", "corp", "corporation", "co", "limited", "the"}]
+    return " ".join(words)
+
+
+def same_company(person_company: str, wanted: str) -> bool:
+    return norm_company(person_company) == norm_company(wanted)
+
+
+def safe_name(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower() or "company"
+
+
+def build_messages(me: dict, company: str, role: str, contact: str, via: str) -> dict:
+    """Write a referral note and a short email from settings only. Nothing is invented."""
+    first = (contact or "there").split()[0]
+    highlights = me.get("highlights", [])
+    proof = highlights[0].rstrip(".") + "." if highlights else ""
+    shared = f" We also share {via}, so I thought I'd reach out." if via else ""
+    note = (
+        f"Hi {first}, I'm {me.get('name', '')}, a {me.get('title', '')} with {me.get('years', '')} years "
+        f"in quality engineering. I saw the {role} role at {company} and I'd value your view on it. "
+        f"{proof}{shared} Would you be open to a quick chat "
+        f"or a referral? Thanks, {me.get('name', '')}"
+    )
+    email = (
+        f"Subject: {role} at {company}\n\n"
+        f"Hi {first},\n\n"
+        f"I'm {me.get('name', '')}, a {me.get('title', '')} with {me.get('years', '')} years of experience. "
+        f"I'm applying for the {role} role at {company}. {proof}\n\n"
+        + (f"We share {via}, and I'd appreciate a short chat or a referral if you think it fits.\n\n" if via else "I'd appreciate a short chat or a referral if you think it fits.\n\n") +
+        f"Thank you,\n{me.get('name', '')}"
+    )
+    return {"referral_note": note, "email": email}
+
+
+def cmd_message(args) -> None:
+    cfg = load_config()
+    me = cfg.get("me", {})
+    if not me.get("name"):
+        sys.exit("Add your name, title, years and highlights under \"me\" in config.json first.")
+    via = args.via or ""
+    msgs = build_messages(me, args.company, args.role, args.contact, via)
+    out = HOME / "messages" / f"{safe_name(args.company)}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    body = (
+        f"# {args.role} at {args.company}\n\n"
+        f"Contact: {args.contact or 'not set'}\n\n"
+        f"## Referral note (LinkedIn or direct)\n\n{msgs['referral_note']}\n\n"
+        f"## Email\n\n{msgs['email']}\n\n"
+        "Review, edit, and send these yourself.\n"
+    )
+    out.write_text(body, encoding="utf-8")
+    print(body)
+    print(f"Saved to {out}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pilot.py", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -214,6 +321,16 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("company")
     pp.add_argument("--limit", type=int, default=3)
     pp.set_defaults(fn=cmd_people)
+    prf = sub.add_parser("referrers", help="find people at a company who share your school or past employer")
+    prf.add_argument("company")
+    prf.add_argument("--limit", type=int, default=3)
+    prf.set_defaults(fn=cmd_referrers)
+    pm = sub.add_parser("message", help="write a referral note and email from your settings (nothing is sent)")
+    pm.add_argument("company")
+    pm.add_argument("role")
+    pm.add_argument("--contact", default="", help="the person's name, if you have one")
+    pm.add_argument("--via", default="", help="shared school or past company to mention")
+    pm.set_defaults(fn=cmd_message)
     pe = sub.add_parser("email", help="look up work emails on a company domain")
     pe.add_argument("domain", help="e.g. example.com")
     pe.add_argument("name", nargs="+", help="full names in quotes")

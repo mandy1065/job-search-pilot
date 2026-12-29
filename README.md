@@ -4,6 +4,18 @@ A small command-line tool that finds recent jobs matching your roles and skills,
 
 It gets job and contact data through [Monid](https://monid.ai). You pay Monid per search with your own key.
 
+## Easy start (Windows)
+
+1. Download this repo (green **Code** button, then **Download ZIP**) and unzip it.
+2. Open the folder, right-click the empty space, choose **Open in Terminal**, and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+3. Paste your Monid key when asked. The key stays hidden and stays on your computer.
+4. Edit the settings file it names, then run `python pilot.py search` and `python pilot.py board`.
+
 ## Commands
 
 ```powershell
