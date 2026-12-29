@@ -84,6 +84,30 @@ def load_contacts() -> dict[str, dict[str, list[dict]]]:
     return grouped
 
 
+HIRING_WORDS = ("recruit", "talent", "hiring", "people operations", "hr ")
+
+
+def review_contacts(group: dict, me: dict) -> dict:
+    """Keep only contacts that pass a check before they are shown.
+
+    Referrers: kept only if their name or title mentions one of your past companies or your school.
+    The people search cannot confirm a real link, so anyone without a visible match is hidden.
+    Hiring contacts: kept only if their title is a recruiting or talent role.
+    """
+    anchors = [c.lower() for c in me.get("past_companies", []) if c]
+    if me.get("school"):
+        anchors.append(me["school"].lower())
+    referrers = [
+        p for p in group.get("referrers", [])
+        if any(a in f"{p.get('name', '')} {p.get('title', '')}".lower() for a in anchors)
+    ]
+    recruiters = [
+        p for p in group.get("recruiters", [])
+        if any(w in (p.get("title") or "").lower() for w in HIRING_WORDS)
+    ]
+    return {"referrers": referrers, "recruiters": recruiters}
+
+
 def score_class(matched: int, total: int) -> str:
     if total == 0 or matched == 0:
         return "lo"
@@ -130,7 +154,7 @@ def job_card(job: dict, skills: list[str], contacts: dict, me: dict) -> str:
     matched = [s for s in skills if s in matches]
     missing = [s for s in skills if s not in matches]
     total = len(skills)
-    group = contacts.get(pilot.safe_name(company), {"referrers": [], "recruiters": []})
+    group = review_contacts(contacts.get(pilot.safe_name(company), {"referrers": [], "recruiters": []}), me)
     desc = job.get("description") or "The full job text was not saved for this job."
     chips_hit = "".join(f'<span class="chip hit">{esc(s)}</span>' for s in matched) or '<span class="none">No listed skills appear in this posting.</span>'
     chips_miss = "".join(f'<span class="chip miss">{esc(s)}</span>' for s in missing[:8])
