@@ -25,7 +25,7 @@ Need a Monid account first? Sign up at [monid.ai](https://monid.ai). New account
 
 | Result | What it shows |
 |---|---|
-| Job board | New jobs that fit you, ranked by how many of your skills they mention |
+| Dashboard | Each job scored against your resume, with its referrals, messages, LinkedIn links and a resume to copy |
 | Referrers | People at a company who went to your school or worked at your past companies |
 | Recruiters | Talent acquisition staff and hiring managers at a company |
 | Messages | A short referral note and email built from your details, for you to review |

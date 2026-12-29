@@ -2,5 +2,5 @@
 REM Double-click this file to search for jobs and open your job board.
 cd /d "%~dp0"
 python pilot.py search
-python pilot.py board
+python pilot.py dashboard
 pause
