@@ -245,6 +245,68 @@ def cmd_recruiters(args) -> None:
     print(f"Found {len(contacts)} at {args.company}. Spent ${spent:.4f}. Saved to {out}")
 
 
+def cmd_report(args) -> None:
+    """Build one HTML page for a company from its saved referrer and recruiter results."""
+    slug = safe_name(args.company)
+    referrers = load_json_list(HOME / "referrers" / f"{slug}.json")
+    recruiters = load_json_list(HOME / "recruiters" / f"{slug}.json")
+    if not referrers and not recruiters:
+        sys.exit(f"No saved results for {args.company}. Run 'referrers' or 'recruiters' first.")
+
+    def esc(value) -> str:
+        return html.escape(str(value or ""))
+
+    def card(person: dict, tag: str) -> str:
+        email = person.get("email")
+        email_html = (f'<a href="mailto:{esc(email)}">{esc(email)}</a>' if email
+                      else '<span class="muted">no verified email found</span>')
+        return (
+            f'<div class="card"><div class="tag">{esc(tag)}</div>'
+            f'<h3>{esc(person.get("name"))}</h3>'
+            f'<p>{esc(person.get("title"))}</p>'
+            f'<p>{email_html}</p></div>'
+        )
+
+    ref_cards = "".join(card(p, p.get("_via", "shared background")) for p in referrers) or \
+        '<p class="muted">No referrers found yet.</p>'
+    rec_cards = "".join(card(p, "Recruiter") for p in recruiters) or \
+        '<p class="muted">No recruiters found yet.</p>'
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<title>{esc(args.company)} contacts</title>
+<style>
+body{{font-family:Segoe UI,system-ui,sans-serif;background:#f7f8fa;margin:0;color:#1d2430}}
+header{{background:#1f4e9c;color:#fff;padding:24px 32px}}
+header h1{{margin:0;font-size:1.6rem}} header p{{margin:6px 0 0;opacity:.9;font-size:.9rem}}
+main{{padding:24px 32px;max-width:960px;margin:0 auto}}
+h2{{color:#1f4e9c;margin-top:28px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}}
+.card{{background:#fff;border-radius:10px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}}
+.card h3{{margin:4px 0}} .card p{{margin:4px 0;font-size:.92rem}}
+.tag{{font-size:.72rem;text-transform:uppercase;letter-spacing:.6px;color:#1f4e9c;font-weight:700}}
+.muted{{color:#7a8390}} a{{color:#1f4e9c}}
+.note{{background:#fff4e0;border-left:4px solid #d98200;padding:12px 16px;border-radius:6px;font-size:.9rem}}
+</style></head><body>
+<header><h1>{esc(args.company)}: who to contact</h1><p>Updated {stamp}. Nothing has been sent for you.</p></header>
+<main>
+<h2>Referrers (school or past company)</h2>
+<div class="grid">{ref_cards}</div>
+<h2>Recruiters and hiring contacts</h2>
+<div class="grid">{rec_cards}</div>
+<p class="note">Read each person's profile, then send your own note. Check emails before you send.</p>
+</main></body></html>"""
+    out = HOME / "reports" / f"{slug}.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    print(f"Report written: {out}")
+    if os.name == "nt":
+        os.startfile(out)  # type: ignore[attr-defined]
+
+
+def load_json_list(path: Path) -> list:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
 def cmd_referrers(args) -> None:
     """Find people at a company who share your school or a past employer."""
     cfg = load_config()
@@ -362,6 +424,9 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("company")
     pp.add_argument("--limit", type=int, default=3)
     pp.set_defaults(fn=cmd_people)
+    prp = sub.add_parser("report", help="build an HTML page of referrers and recruiters for a company")
+    prp.add_argument("company")
+    prp.set_defaults(fn=cmd_report)
     pr = sub.add_parser("recruiters", help="find 1-2 talent acquisition contacts at a company, with work emails")
     pr.add_argument("company")
     pr.add_argument("--domain", default="", help="the company's email domain, e.g. rangegroup.com")
