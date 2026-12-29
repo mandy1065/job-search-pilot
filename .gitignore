@@ -1,0 +1,6 @@
+config.json
+seen.json
+last_search.json
+inbox.html
+__pycache__/
+*.pyc

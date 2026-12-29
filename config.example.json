@@ -1,0 +1,9 @@
+{
+  "roles": ["QA Lead", "AI QA Engineer", "Senior Quality Assurance"],
+  "locations": ["Toronto, Ontario", "Hamilton, Ontario", "Canada"],
+  "posted": "week",
+  "per_search_limit": 15,
+  "shortlist_size": 10,
+  "skills": ["Python", "SQL", "Playwright", "REST API", "Azure", "Databricks", "GitHub Actions", "Azure DevOps", "ETL", "RAG", "DeepEval", "JIRA"],
+  "exclude_words": ["intern", "internship", "staffing", "recruiting agency"]
+}
