@@ -204,6 +204,47 @@ a{{color:#56c2ff;text-decoration:none}} a:hover{{text-decoration:underline}}
         os.startfile(out)  # type: ignore[attr-defined]
 
 
+def cmd_recruiters(args) -> None:
+    """Find talent acquisition staff at a company and look up their work emails.
+
+    Keeps only people whose company matches the one you named. Emails are looked up
+    only on the company domain you give with --domain (e.g. rangegroup.com).
+    """
+    balance = monid_balance()
+    if balance < 0.05:
+        sys.exit("Balance too low. Top up at https://app.monid.ai, then run again.")
+
+    search_cost = args.limit * PEOPLE_PRICE_PER_RESULT
+    if search_cost > MAX_SPEND_PER_RUN:
+        sys.exit(f"Lower --limit: {args.limit} people could cost up to ${search_cost:.2f}.")
+
+    res = monid_run("jobspipe", "/enrich/people", {
+        "q": f"talent acquisition recruiter or hiring manager at {args.company}",
+        "title": ["Talent Acquisition", "Technical Recruiter", "Recruiter", "Talent Acquisition Manager"],
+        "limit": args.limit,
+    })
+    spent = res["cost"]
+    people = [p for p in res["output"].get("people", []) if same_company(p.get("company", ""), args.company)]
+    people = people[: args.max_contacts]
+
+    contacts = []
+    if args.domain and people:
+        items = [{"full_name": p["name"], "domain": args.domain} for p in people if p.get("name")]
+        mail = monid_run("jobspipe", "/enrich/email", {"items": items})
+        spent += mail["cost"]
+        for person, result in zip(people, mail["output"].get("results", [])):
+            contacts.append({**person, "email": result.get("value"),
+                             "email_verified": result.get("verified", False),
+                             "email_status": result.get("status")})
+    else:
+        contacts = people
+
+    out = HOME / "recruiters" / f"{safe_name(args.company)}.json"
+    save_json(out, contacts)
+    print(json.dumps(contacts, indent=2, ensure_ascii=False))
+    print(f"Found {len(contacts)} at {args.company}. Spent ${spent:.4f}. Saved to {out}")
+
+
 def cmd_referrers(args) -> None:
     """Find people at a company who share your school or a past employer."""
     cfg = load_config()
@@ -321,6 +362,12 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("company")
     pp.add_argument("--limit", type=int, default=3)
     pp.set_defaults(fn=cmd_people)
+    pr = sub.add_parser("recruiters", help="find 1-2 talent acquisition contacts at a company, with work emails")
+    pr.add_argument("company")
+    pr.add_argument("--domain", default="", help="the company's email domain, e.g. rangegroup.com")
+    pr.add_argument("--limit", type=int, default=4, help="how many people to search (cost control)")
+    pr.add_argument("--max-contacts", type=int, default=2, help="how many contacts to keep")
+    pr.set_defaults(fn=cmd_recruiters)
     prf = sub.add_parser("referrers", help="find people at a company who share your school or past employer")
     prf.add_argument("company")
     prf.add_argument("--limit", type=int, default=3)

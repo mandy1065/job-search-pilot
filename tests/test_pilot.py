@@ -125,6 +125,34 @@ class CompanyMatch(unittest.TestCase):
         self.assertEqual([p["name"] for p in saved], ["Meg Rose"])
 
 
+class Recruiters(unittest.TestCase):
+    def test_keeps_only_company_people_and_adds_verified_email(self):
+        calls = []
+        def fake(provider, endpoint, body):
+            calls.append(endpoint)
+            if endpoint == "/enrich/people":
+                return {"output": {"people": [
+                    {"name": "Emily Heughan", "company": "Range"},
+                    {"name": "Other Person", "company": "TEKsystems"},
+                    {"name": "Kevin Calderon", "company": "Range"},
+                    {"name": "Third Person", "company": "Range"},
+                ]}, "cost": 0.2}
+            return {"output": {"results": [
+                {"status": "enriched", "value": "emily@rangegroup.com", "verified": True},
+                {"status": "enriched", "value": "kevin@rangegroup.com", "verified": True},
+            ]}, "cost": 0.1}
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(pilot, "HOME", Path(tmp)), \
+             mock.patch.object(pilot, "monid_balance", return_value=1.0), \
+             mock.patch.object(pilot, "monid_run", side_effect=fake):
+            pilot.cmd_recruiters(type("A", (), {"company": "Range", "domain": "rangegroup.com",
+                                                "limit": 4, "max_contacts": 2})())
+            saved = json.loads((Path(tmp) / "recruiters" / "range.json").read_text(encoding="utf-8"))
+        self.assertEqual([p["name"] for p in saved], ["Emily Heughan", "Kevin Calderon"])
+        self.assertTrue(all(p["email_verified"] for p in saved))
+        self.assertEqual(calls, ["/enrich/people", "/enrich/email"])
+
+
 class SpendCap(unittest.TestCase):
     def test_stops_before_a_call_that_could_pass_the_limit(self):
         calls = []
